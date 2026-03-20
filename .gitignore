@@ -1,0 +1,84 @@
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# ── Virtual environment ───────────────────────────────────────────────────────
+venv/
+env/
+.env/
+.venv/
+ENV/
+
+# ── Flask / app runtime ───────────────────────────────────────────────────────
+instance/
+.webassets-cache
+flask_session/
+
+# ── App data (NEVER commit these) ────────────────────────────────────────────
+data.json
+password.json
+
+# ── SSL certificates (NEVER commit private keys) ─────────────────────────────
+*.pem
+*.key
+*.crt
+*.cert
+cert.pem
+key.pem
+
+# ── Environment variables ─────────────────────────────────────────────────────
+.env
+.env.local
+.env.*.local
+
+# ── macOS ─────────────────────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+.AppleDouble
+.LSOverride
+
+# ── Windows ───────────────────────────────────────────────────────────────────
+Thumbs.db
+Thumbs.db:encdata
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# ── VS Code ───────────────────────────────────────────────────────────────────
+.vscode/
+*.code-workspace
+
+# ── JetBrains IDEs ───────────────────────────────────────────────────────────
+.idea/
+*.iml
+
+# ── Logs ─────────────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Node (if ever added) ──────────────────────────────────────────────────────
+node_modules/
+npm-debug.log*
+
+# ── Archives ─────────────────────────────────────────────────────────────────
+*.zip
+*.tar.gz
+*.rar
+
+# ── Folders -─────────────────────────────────────────────────────────────────
+data/
+archive/
+misc/
+miscellaneous/
+raw/
+cache/ 
