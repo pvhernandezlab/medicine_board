@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Medicine Gemba Board — Technical Documentation (Standard)</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Georgia,serif;background:#f8f9fa;color:#1a1a2e;line-height:1.7}
+.page{max-width:900px;margin:0 auto;padding:40px 32px}
+h1{font-size:2rem;color:#002868;border-bottom:3px solid #BF0A30;padding-bottom:12px;margin-bottom:8px}
+h2{font-size:1.4rem;color:#002868;margin:40px 0 12px;border-left:4px solid #BF0A30;padding-left:12px}
+h3{font-size:1.1rem;color:#1a3a7a;margin:24px 0 8px}
+h4{font-size:0.95rem;color:#334155;margin:16px 0 6px;font-style:italic}
+p{margin-bottom:12px;font-size:0.95rem}
+ul,ol{margin:8px 0 12px 24px;font-size:0.95rem}
+li{margin-bottom:4px}
+code{font-family:'Courier New',monospace;background:#e8edf7;color:#002868;padding:2px 6px;border-radius:3px;font-size:0.85rem}
+pre{background:#1e293b;color:#e2e8f0;padding:16px 20px;border-radius:8px;overflow-x:auto;margin:12px 0 20px;font-size:0.82rem;line-height:1.6}
+pre code{background:none;color:inherit;padding:0}
+.badge{display:inline-block;padding:2px 10px;border-radius:20px;font-size:0.75rem;font-weight:600;margin:0 3px}
+.navy{background:#002868;color:#fff}
+.red{background:#BF0A30;color:#fff}
+.green{background:#dcfce7;color:#166534}
+.blue{background:#dbeafe;color:#1e40af}
+.gray{background:#f1f5f9;color:#475569}
+.card{background:#fff;border:0.5px solid #d1dae8;border-radius:10px;padding:20px 24px;margin:16px 0;box-shadow:0 1px 4px rgba(0,40,104,0.07)}
+.diagram{background:#f0f4f8;border:1px solid #d1dae8;border-radius:8px;padding:16px;margin:12px 0;font-family:'Courier New',monospace;font-size:0.82rem;line-height:1.8;overflow-x:auto}
+.tip{background:#dbeafe;border-left:4px solid #002868;padding:10px 14px;border-radius:0 6px 6px 0;margin:12px 0;font-size:0.9rem}
+.warn{background:#fef3c7;border-left:4px solid #d97706;padding:10px 14px;border-radius:0 6px 6px 0;margin:12px 0;font-size:0.9rem}
+.danger{background:#fde8ec;border-left:4px solid #BF0A30;padding:10px 14px;border-radius:0 6px 6px 0;margin:12px 0;font-size:0.9rem}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:0.88rem}
+th{background:#002868;color:#fff;padding:8px 12px;text-align:left}
+td{padding:7px 12px;border-bottom:0.5px solid #d1dae8}
+tr:nth-child(even){background:#f8fafc}
+.toc{background:#fff;border:0.5px solid #d1dae8;border-radius:10px;padding:20px 24px;margin:24px 0}
+.toc h2{margin-top:0;border:none;padding:0}
+.toc a{color:#002868;text-decoration:none;font-size:0.9rem}
+.toc a:hover{text-decoration:underline}
+.toc li{margin-bottom:6px}
+.version-badge{background:#002868;color:#fff;padding:4px 14px;border-radius:20px;font-size:0.8rem;font-weight:600;margin-left:12px;vertical-align:middle}
+.subtitle{color:#64748b;font-size:0.95rem;margin-top:6px;margin-bottom:24px}
+hr{border:none;border-top:1px solid #e2e8f0;margin:32px 0}
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1>Medicine Gemba Board <span class="version-badge">Standard Version</span></h1>
+<p class="subtitle">Technical Documentation — Phase 1 · Internal Use Only</p>
+
+<div class="toc">
+<h2>Table of Contents</h2>
+<ol>
+<li><a href="#overview">Overview & Architecture</a></li>
+<li><a href="#structure">Project Structure</a></li>
+<li><a href="#backend">Backend — app.py</a></li>
+<li><a href="#frontend">Frontend — index.html</a></li>
+<li><a href="#components">React Components</a></li>
+<li><a href="#dataflow">Data Flow</a></li>
+<li><a href="#deployment">Deployment Guide</a></li>
+<li><a href="#admin">Admin Guide</a></li>
+<li><a href="#excel">Excel Upload Format</a></li>
+<li><a href="#phase2">Phase 2 Roadmap</a></li>
+</ol>
+</div>
+
+<!-- OVERVIEW -->
+<h2 id="overview">1. Overview & Architecture</h2>
+<p>The Medicine Gemba Board is a lightweight internal web application. It runs entirely on the hospital's local network — no cloud, no external internet connection required, no Microsoft licenses needed.</p><div class="tip">&#128161; <strong>What "no internet required" actually means:</strong><br><br>
+There are two completely different things people call "the network" and it is important not to confuse them:<br><br>
+&bull; <strong>The global internet</strong> (Google, websites, cloud services) — the app never touches this. Not needed.<br><br>
+&bull; <strong>The hospital's internal network (LAN)</strong> — this is used, but it already exists. It is the same network every computer in the building uses to access electronic medical records, email, and shared drives. No setup required. If a staff laptop can open a browser and reach any internal hospital page, it can reach the Gemba Board.<br><br>
+
+<div style="background:#f0f4f8;border:1px solid #d1dae8;border-radius:10px;padding:24px;margin:16px 0;font-size:0.88rem">
+  <div style="text-align:center;font-weight:600;color:#002868;font-size:0.95rem;margin-bottom:20px;letter-spacing:1px;text-transform:uppercase">Hospital Network</div>
+  <div style="display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap">
+    <div style="background:#fff;border:2px solid #002868;border-radius:8px;padding:16px 20px;min-width:220px">
+      <div style="font-weight:600;color:#002868;margin-bottom:6px;font-size:0.9rem">HOST COMPUTER</div>
+      <div style="font-size:0.78rem;color:#64748b;margin-bottom:10px">Fellow station PC — always on</div>
+      <div style="background:#f0f4f8;border-radius:5px;padding:8px 10px;margin-top:6px;font-size:0.78rem">
+        <div style="color:#002868;font-weight:600">Python + Flask</div>
+        <div style="color:#64748b">port 5001 &middot; app.py</div>
+      </div>
+      <div style="background:#f0f4f8;border-radius:5px;padding:8px 10px;margin-top:6px;font-size:0.78rem">
+        <div style="color:#002868;font-weight:600">data.json</div>
+        <div style="color:#64748b">all board data</div>
+      </div>
+      <div style="background:#f0f4f8;border-radius:5px;padding:8px 10px;margin-top:6px;font-size:0.78rem">
+        <div style="color:#002868;font-weight:600">password.json</div>
+        <div style="color:#64748b">admin password</div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px">
+      <div style="font-size:0.75rem;color:#64748b;text-align:center;max-width:110px">HTTP requests over local network</div>
+      <div style="font-size:1.6rem;color:#002868">&hArr;</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div style="background:#fff;border:1px solid #d1dae8;border-radius:8px;padding:10px 16px;font-size:0.78rem;min-width:140px">
+        <div style="font-weight:600;color:#475569">Staff Laptop</div>
+        <div style="color:#94a3b8">read-only viewer</div>
+      </div>
+      <div style="background:#fff;border:1px solid #d1dae8;border-radius:8px;padding:10px 16px;font-size:0.78rem;min-width:140px">
+        <div style="font-weight:600;color:#475569">Staff Laptop</div>
+        <div style="color:#94a3b8">read-only viewer</div>
+      </div>
+      <div style="background:#fff;border:2px solid #BF0A30;border-radius:8px;padding:10px 16px;font-size:0.78rem;min-width:140px">
+        <div style="font-weight:600;color:#BF0A30">Admin Laptop</div>
+        <div style="color:#94a3b8">edit privileges</div>
+      </div>
+    </div>
+  </div>
+  <div style="margin-top:20px;text-align:center;background:#fde8ec;border-radius:6px;padding:8px 16px;font-size:0.8rem;color:#BF0A30;font-weight:500">
+    &#x1F512; Firewall blocks all external access
+  </div>
+</div>
+
+<h3>Technology Stack</h3>
+<table>
+<tr><th>Layer</th><th>Technology</th><th>Why</th></tr>
+<tr><td>Server</td><td>Python + Flask</td><td>Lightweight, zero config, runs on any OS</td></tr>
+<tr><td>Frontend</td><td>React 18 (CDN)</td><td>No build step, instant UI updates</td></tr>
+<tr><td>JSX compiler</td><td>Babel (CDN)</td><td>Translates JSX to browser JavaScript</td></tr>
+<tr><td>Excel parsing</td><td>SheetJS (CDN)</td><td>Reads .xlsx/.xls entirely in the browser</td></tr>
+<tr><td>Storage</td><td>JSON flat file</td><td>No database setup, human-readable, portable</td></tr>
+<tr><td>Auth</td><td>Flask session cookie</td><td>Encrypted, server-side, no user accounts needed</td></tr>
+</table>
+
+<!-- STRUCTURE -->
+<h2 id="structure">2. Project Structure</h2>
+<pre><code>medicine_board/
+├── app.py                  # Flask server
+├── password.json           # Admin password (auto-created, never commit)
+├── data.json               # Board data (auto-created, never commit)
+├── requirements.txt        # Python deps — Flask only
+├── run_windows.bat         # One-click Windows startup
+├── run_mac.sh              # Mac/Linux startup
+├── static/
+│   └── icon.png            # PWA install icon
+└── templates/
+    └── index.html          # Entire React frontend</code></pre>
+
+<div class="tip">💡 <strong>Only two files matter for most changes:</strong> <code>app.py</code> for server logic and <code>templates/index.html</code> for everything visual.</div>
+
+<!-- BACKEND -->
+<h2 id="backend">3. Backend — app.py</h2>
+<p>Flask is the web framework. It listens on port 5001, serves the HTML page, handles login/logout, and reads/writes <code>data.json</code>.</p>
+
+<h3>Key constants</h3>
+<pre><code>ADMIN_PASSWORD = 'MedicineBoard2026'   # ← change before deploying
+DATA_FILE     = 'data.json'            # board data
+PASSWORD_FILE = 'password.json'        # admin password (overrides above)</code></pre>
+
+<h3>Password management</h3>
+<p>On first run, <code>password.json</code> is created with the default password. Once an admin changes it via the UI, <code>password.json</code> is updated. The hardcoded constant is only used if <code>password.json</code> doesn't exist.</p>
+<pre><code>def load_password():
+    if not os.path.exists(PASSWORD_FILE):
+        save_password(DEFAULT_PASSWORD)   # bootstrap on first run
+        return DEFAULT_PASSWORD
+    with open(PASSWORD_FILE, 'r') as f:
+        return json.load(f).get('password', DEFAULT_PASSWORD)</code></pre>
+
+<h3>Data structure (data.json)</h3>
+<pre><code>{
+  "board_date": "2026-03-18",
+  "equipment":  [{"id":"abc", "name":"Chair", "step":"SEPG"}],
+  "fehr_tasks": [{"id":"xyz", "task":"Clear alerts", "date":"2026-03-18", "pct":"80"}],
+  "hr": {
+    "incoming":    [{"id":"...", "name":"Jane Doe", "credential":"RN"}],
+    "outgoing":    [],
+    "recruitment": []
+  },
+  "ongoing":  {"ongoing":[], "parking":[]},
+  "upcoming": [{"id":"...", "project":"Epic upgrade", "owner":"Dr Smith", "due":"2026-06-01", "status":"Planning"}],
+  "kudos":    [{"id":"...", "person":"Jane", "message":"Great work", "date":"2026-03-18"}],
+  "contracts":[{"id":"...", "flag":"Awarded", "contract_name":"...", "contract_num":"...", ...}]
+}</code></pre>
+
+<h3>Flask routes</h3>
+<table>
+<tr><th>URL</th><th>Method</th><th>Purpose</th><th>Auth required</th></tr>
+<tr><td><code>/</code></td><td>GET</td><td>Serves the HTML page</td><td>No</td></tr>
+<tr><td><code>/api/login</code></td><td>POST</td><td>Check password, set session cookie</td><td>No</td></tr>
+<tr><td><code>/api/logout</code></td><td>POST</td><td>Clear session cookie</td><td>No</td></tr>
+<tr><td><code>/api/change-password</code></td><td>POST</td><td>Update password.json</td><td>Yes</td></tr>
+<tr><td><code>/api/data</code></td><td>GET</td><td>Return all board data as JSON</td><td>No</td></tr>
+<tr><td><code>/api/save</code></td><td>POST</td><td>Write entire board data to disk</td><td>Yes</td></tr>
+<tr><td><code>/manifest.json</code></td><td>GET</td><td>PWA install metadata</td><td>No</td></tr>
+</table>
+
+<h3>IP detection trick</h3>
+<pre><code>def get_local_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.connect(("8.8.8.8", 80))   # never actually sends anything
+    ip = s.getsockname()[0]       # OS reveals which interface it would use
+    s.close()
+    return ip</code></pre>
+<p>A UDP socket is created and "pointed at" Google's DNS. No data is sent — but the OS must choose a network interface, revealing the computer's local IP. This is how the share URL is auto-generated.</p>
+
+<h3>How to share the link with your team right now</h3>
+<p>When the app starts, the terminal prints two URLs:</p>
+<pre><code>=======================================================
+  Medicine Gemba Board is running!
+  -------------------------------------------------------
+  This computer  : http://localhost:5001
+  Share with team: http://192.168.x.xx:5001     ← share this one
+=======================================================</code></pre>
+<p>The <strong>Share with team</strong> URL is what staff need. How it works:</p>
+<ul>
+<li>Flask detects the host computer's local IP address automatically at startup using a UDP socket trick (see IP detection section)</li>
+<li>Copy that URL and send it to your team via email, Teams, or any messaging app</li>
+<li>After DNS implementation by IT, staff can use a friendly URL (e.g., <code>gembaboard.hospital.org</code>) instead of the local IP address (see <a href="#phase2">Phase 2 Roadmap</a> below)</li>
+<li>Staff open it in any browser — no installation needed</li>
+<li>If logged in as admin, the same URL also appears as a clickable link in the app header — click it to copy to clipboard</li>
+</ul>
+<div class="warn">&#9888; This URL only works while the app is running AND while everyone is on the same hospital network. If the host computer restarts, the IP may change — which is why requesting a static IP from IT (Phase 2) is recommended.</div>
+
+<!-- FRONTEND -->
+<h2 id="frontend">4. Frontend — index.html</h2>
+<p>The entire visual application lives in one file. React runs in the browser — no build step needed. Babel compiles JSX (the HTML-in-JavaScript syntax) on the fly.</p>
+
+<h3>The Jinja2 / React handshake</h3>
+<pre><code>&lt;!-- Flask fills these in before sending the page --&gt;
+&lt;script&gt;
+  window.IS_ADMIN = {{ is_admin | tojson }};   ← true or false
+  window.SHARE_URL = {{ share_url | tojson }}; ← "http://192.168.x.x:5001"
+&lt;/script&gt;
+
+{% raw %}   ← tells Flask: stop processing {{ }} below this line
+&lt;script type="text/babel"&gt;
+  ... all React/JSX code ...    ← Babel compiles this
+&lt;/script&gt;
+{% endraw %}</code></pre>
+
+<div class="warn">⚠️ The <code>{% raw %}</code> tag is critical. Without it, Flask's template engine tries to interpret React's <code>{{ }}</code> curly braces as its own variables, causing a <code>TemplateSyntaxError</code>.</div>
+
+<h3>CSS — global styles</h3>
+<table>
+<tr><th>Rule</th><th>Purpose</th></tr>
+<tr><td><code>* { box-sizing: border-box }</code></td><td>Padding included in element width — predictable layout</td></tr>
+<tr><td><code>.modal-overlay</code></td><td>Full-screen dark backdrop behind login/password modals</td></tr>
+<tr><td><code>.modal-box</code></td><td>The white centered modal card</td></tr>
+<tr><td><code>::-webkit-scrollbar</code></td><td>Thin styled scrollbars in Chrome/Edge</td></tr>
+</table>
+
+<h3>Color constants</h3>
+<pre><code>const NAVY  = "#002868";   // US flag navy — primary brand color
+const RED   = "#BF0A30";   // US flag red — warnings, flags, danger
+const WHITE = "#ffffff";
+const BD    = "0.5px solid #d1dae8";  // standard border used everywhere</code></pre>
+
+<!-- COMPONENTS -->
+<h2 id="components">5. React Components</h2>
+
+<h3>Component hierarchy</h3>
+<div style="background:#f8fafc;border:1px solid #d1dae8;border-radius:10px;padding:20px;margin:12px 0;font-size:0.85rem;line-height:2.2">
+  <div style="font-weight:700;color:#002868;font-size:0.95rem">App</div>
+  <div style="margin-left:20px;border-left:2px solid #d1dae8;padding-left:14px">
+    <div><span style="color:#BF0A30;font-weight:600">LoginModal</span> <span style="color:#94a3b8;font-size:0.75rem">shown when showLogin=true</span></div>
+    <div><span style="color:#BF0A30;font-weight:600">ChangePasswordModal</span> <span style="color:#94a3b8;font-size:0.75rem">shown when showChangePw=true</span></div>
+    <div><span style="color:#475569;font-weight:500">Header</span> <span style="color:#94a3b8;font-size:0.75rem">date &middot; save badge &middot; share link &middot; login/logout</span></div>
+    <div style="margin-top:4px"><span style="color:#475569;font-weight:600">Top grid</span> <span style="color:#94a3b8;font-size:0.75rem">(3 columns)</span>
+      <div style="margin-left:20px;border-left:2px solid #e2e8f0;padding-left:14px">
+        <div style="color:#002868;font-weight:600">Equipment</div>
+        <div style="color:#002868;font-weight:600">FehrTasks
+          <div style="margin-left:16px;font-weight:400;color:#64748b">TableEditor <em>or</em> ReadTable</div>
+        </div>
+        <div style="color:#002868;font-weight:600">HR
+          <div style="margin-left:16px;font-weight:400;color:#64748b">Tabs</div>
+          <div style="margin-left:16px;font-weight:400;color:#64748b">TableEditor <em>or</em> ReadTable &times; 3 tabs</div>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:4px"><span style="color:#475569;font-weight:600">Bottom grid</span> <span style="color:#94a3b8;font-size:0.75rem">(3 columns)</span>
+      <div style="margin-left:20px;border-left:2px solid #e2e8f0;padding-left:14px">
+        <div style="color:#002868;font-weight:600">BottomPanel &ldquo;Ongoing Projects&rdquo;
+          <div style="margin-left:16px;font-weight:400;color:#64748b">OngoingProjects</div>
+        </div>
+        <div style="color:#002868;font-weight:600">BottomPanel &ldquo;Upcoming Projects&rdquo;
+          <div style="margin-left:16px;font-weight:400;color:#64748b">UpcomingProjects &rarr; TableEditor <em>or</em> ReadTable</div>
+        </div>
+        <div style="color:#002868;font-weight:600">BottomPanel &ldquo;Kudos&rdquo;
+          <div style="margin-left:16px;font-weight:400;color:#64748b">Kudos &rarr; TableEditor <em>or</em> ReadTable</div>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:4px"><span style="color:#002868;font-weight:600">Contracts</span> <span style="color:#94a3b8;font-size:0.75rem">full width</span></div>
+  </div>
+</div>
+
+<h3>Shared utilities</h3>
+<pre><code>// Random 8-char ID for every new row
+const uid = () => Math.random().toString(36).slice(2,10);
+
+// Sorting hook — used by ReadTable, TableEditor, Contracts
+function useSortState(){
+  const [sortKey, setSortKey] = useState(null);
+  const [sortDir, setSortDir] = useState("asc");
+  // click same column: asc → desc → clear
+  // click different column: asc
+  ...
+}</code></pre>
+
+<h3>Card</h3>
+<p>White box wrapper used for Equipment, FEHR Tasks, and HR. Accepts <code>title</code>, <code>children</code>, and optional <code>extra</code> (rendered top-right — used for the Equipment upload button).</p>
+
+<h3>Tabs</h3>
+<p>Reusable tab bar. Accepts <code>tabs</code> array of <code>{k, l}</code> objects, <code>active</code> key, and <code>onChange</code> callback. Used in HR (3 tabs) and Ongoing Projects (2 tabs). State always lives in the parent.</p>
+
+<h3>ReadTable vs TableEditor</h3>
+<table>
+<tr><th>Feature</th><th>ReadTable</th><th>TableEditor</th></tr>
+<tr><td>Who sees it</td><td>All viewers</td><td>Admin only</td></tr>
+<tr><td>Cells</td><td>Plain text</td><td>Editable inputs</td></tr>
+<tr><td>Delete button</td><td>❌</td><td>✅</td></tr>
+<tr><td>Add row button</td><td>❌</td><td>✅</td></tr>
+<tr><td>Sort</td><td>✅ clickable headers</td><td>✅ clickable headers</td></tr>
+<tr><td>Date columns</td><td>Text display</td><td>Calendar date picker</td></tr>
+</table>
+
+<p>Date picker is triggered by adding <code>type:"date"</code> to a column definition:</p>
+<pre><code>const cols = [
+  {k:"task", l:"Task"},
+  {k:"date", l:"Date", type:"date"},  // ← calendar picker
+  {k:"pct",  l:"%"}
+];</code></pre>
+
+<h3>Equipment</h3>
+<p>The most complex block. Has custom logic beyond a simple table:</p>
+<ul>
+<li><strong>Flags</strong> — shown only when items exist. Navy = On Floor (goal), Red = all other steps with items, White = no items at that step</li>
+<li><strong>Percentage calculation</strong> per step: <code>Math.round((count/total)*100)</code></li>
+<li><strong>Excel upload</strong> — Column A = name, Column B = step (defaults to SEPG if not recognized)</li>
+<li><strong>Sort buttons</strong> — Name or Step, above the item list</li>
+<li><strong>Admin vs viewer</strong> — dropdown to change flag (admin) vs colored badge (viewer)</li>
+</ul>
+
+<h3>BottomPanel</h3>
+<p>Collapsible wrapper for the middle three blocks. Each instance manages its own open/closed state independently.</p>
+<pre><code>function BottomPanel({title, children}){
+  const [open, setOpen] = useState(false);  // starts closed
+  return (
+    &lt;div&gt;
+      &lt;button onClick={()=>setOpen(!open)}&gt;
+        {title} {open ? "▲ Hide" : "▼ Show"}
+      &lt;/button&gt;
+      {open && &lt;div&gt;{children}&lt;/div&gt;}  // only renders when open
+    &lt;/div&gt;
+  );
+}</code></pre>
+<div class="tip">💡 <code>{open && ...}</code> means the bottom block content is not rendered at all when closed — React completely skips it. This is different from the Show All version which always renders all content.</div>
+
+<h3>Contracts</h3>
+<p>Full-width block at the bottom. Has its own Excel upload and flag system independent of Equipment.</p>
+<p>Flag colors: <span class="badge red">Pending Quotes</span> <span class="badge red">Pending SEPG</span> <span class="badge red">Pending EER</span> <span class="badge red">Pending Funding</span> <span class="badge red">Pending Contracting</span> <span class="badge navy">Awarded</span></p>
+
+<!-- DATA FLOW -->
+<h2 id="dataflow">6. Data Flow</h2>
+
+<h3>Page load</h3>
+<div style="margin:12px 0 20px"><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">1</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">Browser opens <code>http://host:5001</code></div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">2</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">Flask renders <code>index.html</code> — bakes in <code>is_admin</code> and <code>share_url</code></div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">3</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">Browser loads React and SheetJS from CDN. Babel compiles JSX.</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">4</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">React mounts the <code>App</code> component</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">5</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1"><code>useEffect</code> fires &rarr; <code>fetch('/api/data')</code></div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">6</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">Flask reads <code>data.json</code> &rarr; returns JSON to browser</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">7</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1"><code>setData(boardData)</code>, <code>setLoading(false)</code></div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">8</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">All 7 blocks render with live data &#10003;</div>
+</div></div>
+<h3>Admin edit &rarr; auto-save</h3>
+<div style="margin:12px 0 20px"><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">1</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">Admin types in a cell</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">2</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1"><code>TableEditor upd(i, k, v)</code> creates a new rows array (immutable update)</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">3</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1"><code>onChange(newRows)</code> &rarr; block passes up &rarr; <code>update('fehr_tasks', newRows)</code> in App</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">4</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1"><code>setData({...data, fehr_tasks: newRows})</code> — React re-renders instantly &#10003;</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">5</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1"><code>autoSave</code> queued — debounced 600ms timer starts</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">6</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">If admin edits again within 600ms &rarr; timer resets (no save yet)</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">7</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">600ms of quiet &rarr; <code>fetch POST /api/save</code> sends full board data</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">8</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">Flask checks session cookie — is this an admin? &rarr; writes <code>data.json</code></div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">9</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1"><code>setSaveStatus('saved')</code> &rarr; green &#10003; Saved badge &#10003;</div>
+</div></div>
+<h3>Login flow</h3>
+<div style="margin:12px 0 20px"><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">1</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">Admin clicks <strong>Admin Login</strong> button</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">2</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1"><code>setShowLogin(true)</code> &rarr; LoginModal renders over the page</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">3</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">Admin types password &rarr; presses Enter or clicks Login</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">4</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1"><code>fetch POST /api/login</code> sends <code>{password: '...'}</code> to Flask</div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">5</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">Flask compares against <code>load_password()</code> from <code>password.json</code></div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">6</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1"><strong>Correct</strong>: <code>session['is_admin'] = True</code> &rarr; returns <code>{success: true}</code><br><strong>Wrong</strong>: returns <code>{success: false, error: 'Invalid password'}</code></div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">7</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">Success &rarr; <code>setIsAdmin(true)</code>, <code>setShowLogin(false)</code></div>
+</div><div style="margin-left:11px;color:#002868;font-size:1rem;line-height:1;margin-bottom:4px">&#8595;</div><div style="display:flex;align-items:flex-start;gap:10px;margin-bottom:4px">
+  <div style="background:#002868;color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:600;flex-shrink:0;margin-top:2px">8</div>
+  <div style="background:#fff;border:1px solid #d1dae8;border-radius:6px;padding:8px 14px;font-size:0.82rem;color:#1e293b;flex:1">Entire app re-renders in admin mode — all blocks show edit controls &#10003;</div>
+</div></div>
+<h3>Immutable state updates</h3>
+<p>React requires new objects to detect changes. Data is never mutated directly:</p>
+<pre><code>// ❌ WRONG — React won't detect this change
+rows[i][k] = value;
+onChange(rows);
+
+// ✅ CORRECT — new array, new object at index i
+const newRows = rows.map((r, idx) =>
+  idx === i ? {...r, [k]: value} : r
+);
+onChange(newRows);</code></pre>
+
+<!-- DEPLOYMENT -->
+<h2 id="deployment">7. Deployment Guide</h2>
+
+<h3>Mac / Linux first-time setup</h3>
+<p>The updated <code>run_mac.sh</code> script handles everything automatically — same as the Windows batch file:</p>
+<pre><code>bash run_mac.sh</code></pre>
+<p>Or manually step by step:</p>
+<pre><code># Navigate to the app folder
+cd path/to/medicine_board
+
+# Create virtual environment (once only)
+python3 -m venv venv
+
+# Activate it
+source venv/bin/activate
+
+# Install Flask (once only)
+pip install flask
+
+# Start the app
+python3 app.py</code></pre>
+<div class="tip">&#128161; <strong>For handoff to a non-technical colleague on Mac:</strong> just tell them to double-click <code>run_mac.sh</code> in Finder (right-click &rarr; Open). The script creates the virtual environment, installs Flask, and starts the app automatically — exactly like the Windows bat file.</div>
+<h3>Windows first-time setup (host computer)</h3>
+<pre><code># 1. Install Python if needed — python.org (free)
+
+# 2. Navigate to the app folder
+cd path/to/medicine_board
+
+# 3. Create virtual environment (once only)
+python3 -m venv venv          # Mac/Linux
+python -m venv venv           # Windows
+
+# 4. Activate it
+source venv/bin/activate      # Mac/Linux
+venv\Scripts\activate         # Windows
+
+# 5. Install Flask (once only)
+pip install flask
+
+# 6. Start the app
+python3 app.py                # Mac/Linux
+python app.py                 # Windows</code></pre>
+
+<h3>Every subsequent start</h3>
+<pre><code>cd ~/path/to/medicine_board   # (Mac/Linux)
+python3 app.py</code></pre>
+<p>On Windows, just double-click <code>run_windows.bat</code> — it handles everything automatically.</p>
+
+<h3>Network access</h3>
+<ol>
+<li>Run the app on the host computer</li>
+<li>The terminal prints: <code>Share with team: http://192.168.x.x:5001</code></li>
+<li>Staff open that URL in any browser on the same network</li>
+<li>Bookmark it — or install as PWA icon via Edge/Chrome</li>
+</ol>
+
+<h3>IT requests for production</h3>
+<table>
+<tr><th>Request</th><th>Why</th><th>IT effort</th></tr>
+<tr><td>Static IP for host computer</td><td>So the URL never changes on restart</td><td>~5 minutes</td></tr>
+<tr><td>Internal DNS name (optional)</td><td>Clean URL like <code>gembabboard.hospital.org</code></td><td>~10 minutes</td></tr>
+<tr><td>Internal SSL certificate (optional)</td><td>HTTPS with no browser warning</td><td>~30 minutes</td></tr>
+</table>
+
+<h3>PWA install (desktop icon)</h3>
+<p>Staff can install the board as a desktop app — no download needed:</p>
+<ul>
+<li><strong>Edge (Windows):</strong> ··· menu → Apps → Install this site as an app</li>
+<li><strong>Chrome:</strong> Install icon ⊕ in address bar → Install</li>
+<li><strong>iPhone/iPad:</strong> Safari → Share → Add to Home Screen</li>
+</ul>
+
+<h3>Windows Firewall (first run)</h3>
+<p>When starting on Windows for the first time, a popup asks to allow Python through the firewall. Check both <strong>Private networks</strong> and <strong>Public networks</strong>, then click <strong>Allow Access</strong>. This is a one-time step.</p>
+
+<!-- ADMIN GUIDE -->
+<h2 id="admin">8. Admin Guide</h2>
+
+<h3>Logging in</h3>
+<ol>
+<li>Click <strong>Admin Login</strong> in the top-right header</li>
+<li>Enter the password (default: <code>MedicineBoard2026</code>)</li>
+<li>Press Enter or click Login</li>
+</ol>
+
+<h3>Changing the password</h3>
+<ol>
+<li>Log in as admin</li>
+<li>Click <strong>Change Password</strong> in the header</li>
+<li>Enter current password, new password (min 6 chars), confirm</li>
+<li>Password is saved to <code>password.json</code> immediately</li>
+</ol>
+<div class="danger">🔒 Change the password before deploying on the hospital network. The default password is publicly known.</div>
+
+<h3>Sharing the link</h3>
+<p>When logged in as admin, the share URL appears in the header. Click it to copy to clipboard, then paste in a group email or Teams message.</p>
+
+<h3>Two admins editing simultaneously</h3>
+<p>Both can be logged in at the same time with no conflict. However, if both edit the board simultaneously the last save wins — the earlier one's changes may be overwritten. Recommended practice: <strong>only one admin edits at a time</strong>. Coordinate verbally or via message.</p>
+
+<h3>Data backup</h3>
+<p>All data lives in <code>data.json</code>. Back it up regularly by copying it to a safe location. To restore, replace the file and restart the app.</p>
+
+<!-- EXCEL -->
+<h2 id="excel">9. Excel Upload Format</h2>
+
+<h3>Equipment</h3>
+<table>
+<tr><th>Column A</th><th>Column B (optional)</th></tr>
+<tr><td>Item name</td><td>Flag — must exactly match one of: SEPG, EER, Contracting, Bought, In Transit, Received, On Floor. Defaults to SEPG if blank or unrecognized.</td></tr>
+</table>
+
+<h3>HR (all three tabs)</h3>
+<table>
+<tr><th>Column A</th><th>Column B</th></tr>
+<tr><td>Name</td><td>Credential</td></tr>
+</table>
+
+<h3>Contracts</h3>
+<table>
+<tr><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>F</th></tr>
+<tr><td>Contract Name</td><td>Contract #</td><td>Pop Start</td><td>Pop End</td><td>COR</td><td>CO</td></tr>
+</table>
+<p>Dates (Pop Start/End) should be in <code>YYYY-MM-DD</code> format for the sort-by-date feature to work correctly. Row 1 is always skipped (assumed to be a header).</p>
+
+<!-- PHASE 2 -->
+<h2 id="phase2">10. Phase 2 Roadmap</h2>
+
+<table>
+<tr><th>Action</th><th>Description</th><th>Who</th><th>Complexity</th></tr>
+<tr><td><strong>Static IP</strong></td><td>Ask IT to assign a permanent internal IP to the fellow station PC so the URL never changes when the computer restarts.</td><td>IT</td><td><span class="badge green">~5 min</span></td></tr>
+<tr><td><strong>DNS name</strong> (optional)</td><td>Ask IT to create an internal hostname like <code>gembabboard.hospital.org</code> pointing to the static IP. Makes the URL professional and easy to remember.</td><td>IT</td><td><span class="badge green">~10 min</span></td></tr>
+<tr><td><strong>HTTPS</strong> (if required)</td><td>If institutional policy or PHI requires encryption. A ready-to-use <code>app_https.py</code> can be obtained. Self-signed cert works immediately but shows a one-time browser warning. IT-issued cert eliminates the warning entirely.</td><td>You + IT</td><td><span class="badge blue">~30 min</span></td></tr>
+</table>
+<div class="tip">&#128161; For full Phase 1 deployment, a static IP is required. Everything else is optional and depends on institutional requirements.</div>
+
+<hr>
+<p style="text-align:center;color:#94a3b8;font-size:0.82rem">Medicine Gemba Board · Standard Version · Phase 1 · Internal Use Only</p>
+</div>
+</body>
+</html>

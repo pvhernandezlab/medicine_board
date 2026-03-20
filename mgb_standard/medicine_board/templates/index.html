@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-title" content="Gemba Board"/>
+<meta name="theme-color" content="#002868"/>
+<link rel="manifest" href="/manifest.json"/>
+<link rel="apple-touch-icon" href="/static/icon.png"/>
+<title>Medicine Gemba Board</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{font-size:16px}
+html,body{height:100%;background:#f0f4f8;font-family:system-ui,-apple-system,sans-serif}
+input,select,button,textarea{font-family:inherit;font-size:14px}
+input:focus,select:focus,textarea:focus{outline:2px solid #002868;outline-offset:1px}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-thumb{background:#bfcde0;border-radius:3px}
+::-webkit-scrollbar-track{background:transparent}
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;z-index:1000}
+.modal-box{background:#fff;border-radius:12px;padding:28px 32px;width:340px;box-shadow:0 8px 32px rgba(0,40,104,0.18)}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>window.IS_ADMIN = {{ is_admin | tojson }};
+  window.SHARE_URL = {{ share_url | tojson }};</script>
+{% raw %}
+<script type="text/babel">
+const {useState, useEffect, useRef, useCallback} = React;
+
+const NAVY  = "#002868";
+const RED   = "#BF0A30";
+const WHITE = "#ffffff";
+const BD    = "0.5px solid #d1dae8";
+const STEPS = ["SEPG","EER","Contracting","Bought","In Transit","Received","On Floor"];
+const CONTRACT_FLAGS = ["Pending Quotes","Pending SEPG","Pending EER","Pending Funding","Pending Contracting","Awarded"];
+
+// ── Utilities ─────────────────────────────────────────────────────────────────
+const uid = () => Math.random().toString(36).slice(2,10);
+
+// ── Shared components ─────────────────────────────────────────────────────────
+function Card({title,children,extra}){
+  return (
+    <div style={{background:WHITE,border:BD,borderRadius:10,padding:14,display:"flex",flexDirection:"column",gap:10,height:"100%",boxShadow:"0 1px 4px rgba(0,40,104,0.07)"}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
+        <span style={{fontSize:15,fontWeight:600,color:NAVY}}>{title}</span>
+        {extra}
+      </div>
+      <div style={{flex:1,display:"flex",flexDirection:"column",gap:8,overflow:"auto"}}>{children}</div>
+    </div>
+  );
+}
+
+function Tabs({tabs,active,onChange}){
+  return (
+    <div style={{display:"flex",borderBottom:BD,marginBottom:8,flexShrink:0}}>
+      {tabs.map(({k,l})=>(
+        <button key={k} onClick={()=>onChange(k)} style={{
+          background:"none",border:"none",
+          borderBottom:active===k?`2px solid ${NAVY}`:"2px solid transparent",
+          padding:"5px 14px",fontSize:12,fontWeight:active===k?600:400,
+          color:active===k?NAVY:"#64748b",cursor:"pointer",marginBottom:-1,whiteSpace:"nowrap"
+        }}>{l}</button>
+      ))}
+    </div>
+  );
+}
+
+function Btn({children,onClick,variant="primary",small=false,style={}}){
+  const bg = variant==="primary"?NAVY:variant==="danger"?RED:"transparent";
+  const cl = variant==="ghost"?"#64748b":WHITE;
+  const br = variant==="ghost"?BD:0;
+  return (
+    <button onClick={onClick} style={{
+      background:bg,color:cl,border:br,borderRadius:6,
+      padding:small?"3px 10px":"6px 14px",fontSize:small?11:12,
+      cursor:"pointer",fontWeight:500,whiteSpace:"nowrap",...style
+    }}>{children}</button>
+  );
+}
+
+function useSortState(){
+  const [sortKey,setSortKey]=useState(null);
+  const [sortDir,setSortDir]=useState("asc");
+  const handleSort=(k)=>{
+    if(sortKey===k){
+      if(sortDir==="asc") setSortDir("desc");
+      else{setSortKey(null);setSortDir("asc");}
+    } else {setSortKey(k);setSortDir("asc");}
+  };
+  const sortRows=(rows)=>sortKey?[...rows].sort((a,b)=>{
+    const av=String(a[sortKey]||"").toLowerCase();
+    const bv=String(b[sortKey]||"").toLowerCase();
+    return sortDir==="asc"?av.localeCompare(bv,"en",{numeric:true}):bv.localeCompare(av,"en",{numeric:true});
+  }):rows;
+  return {sortKey,sortDir,handleSort,sortRows};
+}
+
+function SortIcon({active,dir}){
+  return <span style={{opacity:active?1:0.25,fontSize:9,marginLeft:3,color:active?NAVY:"#64748b"}}>
+    {active?(dir==="asc"?"↑":"↓"):"↕"}
+  </span>;
+}
+
+function ThSort({col,sortKey,sortDir,onSort}){
+  return <th onClick={()=>onSort(col.k)} style={{textAlign:"left",padding:"4px 8px",
+    borderBottom:BD,color:"#64748b",fontWeight:500,fontSize:13,
+    cursor:"pointer",userSelect:"none",whiteSpace:"nowrap"}}>
+    {col.l}<SortIcon active={sortKey===col.k} dir={sortDir}/>
+  </th>;
+}
+
+function ThSortSm({col,sortKey,sortDir,onSort}){
+  return <th onClick={()=>onSort(col.k)} style={{textAlign:"left",padding:"3px 6px",
+    borderBottom:BD,color:"#64748b",fontWeight:500,fontSize:11,
+    cursor:"pointer",userSelect:"none",whiteSpace:"nowrap"}}>
+    {col.l}<SortIcon active={sortKey===col.k} dir={sortDir}/>
+  </th>;
+}
+
+function ReadTable({cols,rows}){
+  const {sortKey,sortDir,handleSort,sortRows}=useSortState();
+  if(!rows||rows.length===0) return <p style={{fontSize:12,color:"#94a3b8",textAlign:"center",padding:"10px 0"}}>No entries yet</p>;
+  const sorted=sortRows(rows);
+  return (
+    <div style={{overflowX:"auto"}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}>
+        <thead><tr>{cols.map(c=><ThSort key={c.k} col={c} sortKey={sortKey} sortDir={sortDir} onSort={handleSort}/>)}</tr></thead>
+        <tbody>{sorted.map((row,i)=>(
+          <tr key={i} style={{borderBottom:BD}}>
+            {cols.map(c=><td key={c.k} style={{padding:"5px 8px",color:"#0f172a"}}>{row[c.k]||""}</td>)}
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
+function TableEditor({cols,rows,onChange}){
+  const upd=(i,k,v)=>onChange(rows.map((r,idx)=>idx===i?{...r,[k]:v}:r));
+  const add=()=>onChange([...rows,Object.fromEntries([['id',uid()],...cols.map(c=>[c.k,""])])]);
+  const del=(id)=>onChange(rows.filter(r=>r.id!==id));
+  const {sortKey,sortDir,handleSort,sortRows}=useSortState();
+  const sorted=sortRows(rows);
+  return (
+    <div style={{overflowX:"auto"}}>
+      <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
+        <thead><tr>
+          {cols.map(c=><ThSortSm key={c.k} col={c} sortKey={sortKey} sortDir={sortDir} onSort={handleSort}/>)}
+          <th style={{width:24}}/>
+        </tr></thead>
+        <tbody>{sorted.map((row)=>{
+          const origIdx=rows.findIndex(r=>r.id===row.id);
+          return <tr key={row.id||row} style={{borderBottom:BD}}>
+            {cols.map(c=><td key={c.k} style={{padding:"2px 2px"}}>
+              {c.type==="date"
+                ? <input type="date" value={row[c.k]||""} onChange={e=>upd(origIdx,c.k,e.target.value)} style={{width:"100%",border:"none",padding:"4px 6px",fontSize:12,background:"transparent",cursor:"pointer"}}/>
+                : <input value={row[c.k]||""} onChange={e=>upd(origIdx,c.k,e.target.value)} placeholder={c.l} style={{width:"100%",border:"none",padding:"4px 6px",fontSize:12,background:"transparent"}}/>}
+            </td>)}
+            <td style={{textAlign:"center"}}>
+              <button onClick={()=>del(row.id)} style={{background:"none",border:"none",color:RED,cursor:"pointer",fontSize:16,padding:"2px 4px"}}>×</button>
+            </td>
+          </tr>;
+        })}</tbody>
+      </table>
+      <button onClick={add} style={{marginTop:6,background:"none",border:"0.5px dashed #bfcde0",borderRadius:5,padding:"4px 0",fontSize:11,color:"#94a3b8",cursor:"pointer",width:"100%"}}>+ Add row</button>
+    </div>
+  );
+}
+
+// ── Equipment ─────────────────────────────────────────────────────────────────
+function Equipment({items,isAdmin,onChange}){
+  const [name,setName]=useState("");
+  const [step,setStep]=useState("SEPG");
+  const [eqSort,setEqSort]=useState({k:null,dir:"asc"});
+  const fileRef=useRef();
+  const total=items.length;
+  const counts=Object.fromEntries(STEPS.map(s=>[s,items.filter(i=>i.step===s).length]));
+  const sortedItems=eqSort.k?[...items].sort((a,b)=>{
+    const av=String(a[eqSort.k]||"").toLowerCase();
+    const bv=String(b[eqSort.k]||"").toLowerCase();
+    return eqSort.dir==="asc"?av.localeCompare(bv,"en",{numeric:true}):bv.localeCompare(av,"en",{numeric:true});
+  }):items;
+
+  const handleFile=(e)=>{
+    const file=e.target.files[0]; if(!file)return;
+    const reader=new FileReader();
+    reader.onload=evt=>{
+      try{
+        const wb=XLSX.read(evt.target.result,{type:"binary"});
+        const ws=wb.Sheets[wb.SheetNames[0]];
+        const json=XLSX.utils.sheet_to_json(ws,{header:1});
+        const newRows=json.slice(1).filter(r=>r[0]).map(r=>({
+          id:uid(),
+          name:String(r[0]||""),
+          step:STEPS.includes(String(r[1]||""))?String(r[1]):"SEPG"
+        }));
+        onChange([...items,...newRows]);
+      }catch(err){alert("Could not read file. Please use .xlsx or .xls");}
+    };
+    reader.readAsBinaryString(file);
+    e.target.value="";
+  };
+
+  const add=()=>{
+    if(!name.trim())return;
+    onChange([...items,{id:uid(),name,step}]);
+    setName("");setStep("SEPG");
+  };
+  return (
+    <Card title="Equipment" extra={isAdmin&&<>
+      <input type="file" ref={fileRef} accept=".xlsx,.xls" style={{display:"none"}} onChange={handleFile}/>
+      <button onClick={()=>fileRef.current?.click()} style={{border:BD,background:"#f0f4f8",
+        borderRadius:5,padding:"3px 8px",fontSize:11,color:NAVY,cursor:"pointer",fontWeight:500}}>
+        ⬆ Upload Excel
+      </button>
+    </>}>
+      {total>0&&(
+        <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:3,flexShrink:0}}>
+          {STEPS.map(s=>{
+            const c=counts[s]; const pct=Math.round((c/total)*100);
+            const isFloor=s==="On Floor"; const has=c>0;
+            return (
+              <div key={s} style={{display:"flex",flexDirection:"column",alignItems:"center",
+                background:has?(isFloor?NAVY:RED):WHITE,
+                border:has?`1px solid ${isFloor?NAVY:RED}`:"1px solid #e2e8f0",
+                borderRadius:5,padding:"4px 2px"}}>
+                <span style={{fontSize:11,fontWeight:700,color:has?WHITE:"#d1dae8",lineHeight:1}}>{has?`${pct}%`:"-"}</span>
+                <span style={{fontSize:9,marginTop:2,textAlign:"center",lineHeight:1.2,wordBreak:"break-word",
+                  color:has?(isFloor?"#a8c0e8":"#f4a0a8"):"#c0c8d8"}}>{s}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:4,flexShrink:0}}>
+        <span style={{fontSize:10,color:"#94a3b8"}}>Sort:</span>
+        {[{k:"name",l:"Name"},{k:"step",l:"Flag"}].map(s=>(
+          <button key={s.k} onClick={()=>setEqSort(es=>es.k===s.k?{k:s.k,dir:es.dir==="asc"?"desc":"asc"}:{k:s.k,dir:"asc"})}
+            style={{background:eqSort.k===s.k?"#e8edf7":"none",border:BD,borderRadius:4,
+              padding:"1px 7px",fontSize:10,color:eqSort.k===s.k?NAVY:"#94a3b8",cursor:"pointer"}}>
+            {s.l}{eqSort.k===s.k?(eqSort.dir==="asc"?" ↑":" ↓"):""}
+          </button>
+        ))}
+        <button onClick={()=>setEqSort({k:null,dir:"asc"})} style={{background:"none",border:"none",
+          fontSize:10,color:"#94a3b8",cursor:"pointer",padding:"1px 4px"}}>✕ Clear</button>
+      </div>
+      <div style={{display:"flex",flexDirection:"column",gap:4,overflowY:"auto",maxHeight:180}}>
+        {items.length===0
+          ? <div style={{border:"0.5px dashed #d1dae8",borderRadius:6,padding:"14px",textAlign:"center",fontSize:12,color:"#b0bac8"}}>No items yet</div>
+          : sortedItems.map(item=>{
+              const isFloor=item.step==="On Floor";
+              return (
+                <div key={item.id} style={{display:"flex",alignItems:"center",gap:6,padding:"5px 8px",background:"#f8fafc",border:BD,borderRadius:6}}>
+                  <span style={{flex:1,fontSize:12,fontWeight:500,color:"#0f172a",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.name}</span>
+                  {isAdmin
+                    ? <select value={item.step} onChange={e=>onChange(items.map(i=>i.id===item.id?{...i,step:e.target.value}:i))}
+                        style={{border:BD,borderRadius:4,padding:"2px 4px",fontSize:11,background:isFloor?"#e8edf7":"#fff0f2",color:isFloor?NAVY:RED,cursor:"pointer",flexShrink:0}}>
+                        {STEPS.map(s=><option key={s} value={s}>{s}</option>)}
+                      </select>
+                    : <span style={{background:isFloor?NAVY:RED,color:WHITE,fontSize:10,fontWeight:600,padding:"2px 9px",borderRadius:20,whiteSpace:"nowrap",flexShrink:0}}>{item.step}</span>
+                  }
+                  {isAdmin&&<button onClick={()=>onChange(items.filter(i=>i.id!==item.id))} style={{background:"none",border:"none",color:RED,cursor:"pointer",fontSize:16,padding:2}}>×</button>}
+                </div>
+              );
+            })
+        }
+      </div>
+      {isAdmin&&(
+        <div style={{display:"flex",gap:5,flexShrink:0}}>
+          <input value={name} onChange={e=>setName(e.target.value)} onKeyDown={e=>e.key==="Enter"&&add()}
+            placeholder="Item name" style={{flex:1,border:BD,borderRadius:6,padding:"5px 8px",fontSize:12,minWidth:0}}/>
+          <select value={step} onChange={e=>setStep(e.target.value)} style={{border:BD,borderRadius:6,padding:"5px 4px",fontSize:11,cursor:"pointer"}}>
+            {STEPS.map(s=><option key={s} value={s}>{s}</option>)}
+          </select>
+          <Btn onClick={add}>Add</Btn>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// ── FEHR Tasks ────────────────────────────────────────────────────────────────
+function FehrTasks({rows,isAdmin,onChange}){
+  const cols=[{k:"task",l:"Task"},{k:"date",l:"Date",type:"date"},{k:"pct",l:"%"}];
+  return (
+    <Card title="FEHR Tasks">
+      {isAdmin
+        ? <TableEditor cols={cols} rows={rows} onChange={onChange}/>
+        : <ReadTable cols={cols} rows={rows}/>
+      }
+    </Card>
+  );
+}
+
+// ── HR ────────────────────────────────────────────────────────────────────────
+function HR({hr,isAdmin,onChange}){
+  const [tab,setTab]=useState("incoming");
+  const fileRefs={incoming:useRef(),outgoing:useRef(),recruitment:useRef()};
+  const cols=[{k:"name",l:"Name"},{k:"credential",l:"Credential"}];
+
+  const handleFile=(tk,e)=>{
+    const file=e.target.files[0]; if(!file)return;
+    const reader=new FileReader();
+    reader.onload=evt=>{
+      try{
+        const wb=XLSX.read(evt.target.result,{type:"binary"});
+        const ws=wb.Sheets[wb.SheetNames[0]];
+        const json=XLSX.utils.sheet_to_json(ws,{header:1});
+        const newRows=json.slice(1).filter(r=>r[0]||r[1]).map(r=>({id:uid(),name:String(r[0]||""),credential:String(r[1]||"")}));
+        onChange({...hr,[tk]:[...hr[tk],...newRows]});
+      }catch(err){alert("Could not read file. Please use .xlsx or .xls");}
+    };
+    reader.readAsBinaryString(file);
+    e.target.value="";
+  };
+
+  const tabs=[{k:"incoming",l:"Incoming"},{k:"outgoing",l:"Outgoing"},{k:"recruitment",l:"Recruitment"}];
+  return (
+    <Card title="HR">
+      <Tabs tabs={tabs} active={tab} onChange={setTab}/>
+      {tabs.map(({k})=>(
+        <div key={k} style={{display:tab===k?"flex":"none",flexDirection:"column",gap:8}}>
+          {isAdmin&&<>
+            <input type="file" ref={fileRefs[k]} accept=".xlsx,.xls" style={{display:"none"}} onChange={e=>handleFile(k,e)}/>
+            <Btn small variant="ghost" onClick={()=>fileRefs[k].current?.click()} style={{alignSelf:"flex-start",border:BD}}>⬆ Upload Excel</Btn>
+          </>}
+          {isAdmin
+            ? <TableEditor cols={cols} rows={hr[k]} onChange={val=>onChange({...hr,[k]:val})}/>
+            : <ReadTable cols={cols} rows={hr[k]}/>
+          }
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+// ── Ongoing Projects ──────────────────────────────────────────────────────────
+function OngoingProjects({ongoing,isAdmin,onChange}){
+  const [tab,setTab]=useState("ongoing");
+  const [input,setInput]=useState("");
+  const add=()=>{if(!input.trim())return;onChange({...ongoing,[tab]:[...ongoing[tab],{id:uid(),text:input}]});setInput("");};
+  return (
+    <div style={{padding:"14px 16px"}}>
+      <Tabs tabs={[{k:"ongoing",l:"Ongoing"},{k:"parking",l:"Parking Lot"}]} active={tab} onChange={setTab}/>
+      <div style={{display:"flex",flexDirection:"column",gap:4,maxHeight:200,overflowY:"auto",marginBottom:isAdmin?8:0}}>
+        {ongoing[tab].length===0
+          ? <p style={{fontSize:12,color:"#94a3b8",textAlign:"center",padding:"10px 0"}}>No entries yet</p>
+          : ongoing[tab].map(item=>(
+            <div key={item.id} style={{display:"flex",alignItems:"center",gap:8,padding:"7px 10px",background:"#f8fafc",border:BD,borderRadius:6}}>
+              <span style={{flex:1,fontSize:13,color:"#0f172a"}}>{item.text}</span>
+              {isAdmin&&<button onClick={()=>onChange({...ongoing,[tab]:ongoing[tab].filter(i=>i.id!==item.id)})}
+                style={{background:"none",border:"none",color:RED,cursor:"pointer",fontSize:16}}>×</button>}
+            </div>
+          ))
+        }
+      </div>
+      {isAdmin&&(
+        <div style={{display:"flex",gap:5}}>
+          <input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&add()}
+            placeholder="Add project..." style={{flex:1,border:BD,borderRadius:6,padding:"5px 8px",fontSize:13}}/>
+          <Btn onClick={add}>Add</Btn>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Upcoming Projects ─────────────────────────────────────────────────────────
+function UpcomingProjects({rows,isAdmin,onChange}){
+  const cols=[{k:"project",l:"Project"},{k:"owner",l:"Owner"},{k:"due",l:"Due Date",type:"date"},{k:"status",l:"Status"}];
+  return (
+    <div style={{padding:"14px 16px"}}>
+      {isAdmin ? <TableEditor cols={cols} rows={rows} onChange={onChange}/> : <ReadTable cols={cols} rows={rows}/>}
+    </div>
+  );
+}
+
+// ── Kudos ─────────────────────────────────────────────────────────────────────
+function Kudos({rows,isAdmin,onChange}){
+  const cols=[{k:"person",l:"Person"},{k:"message",l:"Message"},{k:"date",l:"Date",type:"date"}];
+  return (
+    <div style={{padding:"14px 16px"}}>
+      {isAdmin ? <TableEditor cols={cols} rows={rows} onChange={onChange}/> : <ReadTable cols={cols} rows={rows}/>}
+    </div>
+  );
+}
+
+// ── Contracts ────────────────────────────────────────────────────────────────
+function Contracts({rows, isAdmin, onChange}){
+  const cols=[
+    {k:"contract_name", l:"Contract Name"},
+    {k:"contract_num",  l:"Contract #"},
+    {k:"pop_start",     l:"Pop Start",  type:"date"},
+    {k:"pop_end",       l:"Pop End",    type:"date"},
+    {k:"cor",           l:"COR"},
+    {k:"co",            l:"CO"}
+  ];
+  const [cSort,setCSort]=useState({k:null,dir:"asc"});
+  const fileRef=useRef();
+  const sortedContracts=cSort.k?[...rows].sort((a,b)=>{
+    const av=String(a[cSort.k]||"").toLowerCase();
+    const bv=String(b[cSort.k]||"").toLowerCase();
+    return cSort.dir==="asc"?av.localeCompare(bv,"en",{numeric:true}):bv.localeCompare(av,"en",{numeric:true});
+  }):rows;
+
+  const handleFile=(e)=>{
+    const file=e.target.files[0]; if(!file)return;
+    const reader=new FileReader();
+    reader.onload=evt=>{
+      try{
+        const wb=XLSX.read(evt.target.result,{type:"binary"});
+        const ws=wb.Sheets[wb.SheetNames[0]];
+        const json=XLSX.utils.sheet_to_json(ws,{header:1});
+        const newRows=json.slice(1).filter(r=>r.some(c=>c)).map(r=>({
+          id:uid(),
+          flag:"Pending Quotes",
+          contract_name:String(r[0]||""),
+          contract_num: String(r[1]||""),
+          pop_start:    String(r[2]||""),
+          pop_end:      String(r[3]||""),
+          cor:          String(r[4]||""),
+          co:           String(r[5]||"")
+        }));
+        onChange([...rows,...newRows]);
+      }catch(err){alert("Could not read file.");}
+    };
+    reader.readAsBinaryString(file);
+    e.target.value="";
+  };
+
+  const upd=(i,k,v)=>onChange(rows.map((r,idx)=>idx===i?{...r,[k]:v}:r));
+  const add=()=>onChange([...rows,{id:uid(),flag:"Pending Quotes",contract_name:"",contract_num:"",pop_start:"",pop_end:"",cor:"",co:""}]);
+  const del=(i)=>onChange(rows.filter((_,idx)=>idx!==i));
+
+  return (
+    <div style={{background:"#fff",border:"0.5px solid #d1dae8",borderRadius:10,
+      padding:14,boxShadow:"0 1px 4px rgba(0,40,104,0.07)"}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10,flexShrink:0}}>
+        <span style={{fontSize:15,fontWeight:600,color:NAVY}}>Contracts</span>
+        {isAdmin&&<div style={{display:"flex",gap:6}}>
+          <input type="file" ref={fileRef} accept=".xlsx,.xls" style={{display:"none"}} onChange={handleFile}/>
+          <button onClick={()=>fileRef.current?.click()} style={{border:"0.5px solid #d1dae8",background:"#f0f4f8",
+            borderRadius:5,padding:"3px 10px",fontSize:11,color:NAVY,cursor:"pointer",fontWeight:500}}>
+            ⬆ Upload Excel
+          </button>
+        </div>}
+      </div>
+      <div style={{overflowX:"auto"}}>
+        <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
+          <thead><tr>
+            <th style={{textAlign:"left",padding:"3px 6px",borderBottom:"0.5px solid #d1dae8",
+              color:"#64748b",fontWeight:500,fontSize:11,width:130}}>Flag</th>
+            {cols.map(c=><ThSortSm key={c.k} col={c} sortKey={cSort.k} sortDir={cSort.dir} onSort={(k)=>setCSort(cs=>cs.k===k?{k,dir:cs.dir==="asc"?"desc":"asc"}:{k,dir:"asc"})}/>)}
+            {isAdmin&&<th style={{width:24}}/>}
+          </tr></thead>
+          <tbody>{rows.length===0
+            ? <tr><td colSpan={cols.length+2} style={{textAlign:"center",padding:"16px",
+                color:"#94a3b8",fontSize:12}}>No contracts yet</td></tr>
+            : sortedContracts.map((row,i)=>{
+                const isAwarded=row.flag==="Awarded";
+                return(
+                  <tr key={row.id||i} style={{borderBottom:"0.5px solid #d1dae8"}}>
+                    <td style={{padding:"2px 4px"}}>
+                      {isAdmin
+                        ? <select value={row.flag||"Pending Quotes"}
+                            onChange={e=>upd(i,"flag",e.target.value)}
+                            style={{border:"0.5px solid #d1dae8",borderRadius:4,padding:"2px 4px",
+                              fontSize:10,background:isAwarded?"#e8edf7":"#fff0f2",
+                              color:isAwarded?NAVY:RED,cursor:"pointer",width:"100%"}}>
+                            {CONTRACT_FLAGS.map(f=><option key={f} value={f}>{f}</option>)}
+                          </select>
+                        : <span style={{background:isAwarded?NAVY:RED,color:"#fff",fontSize:9,
+                            fontWeight:600,padding:"2px 6px",borderRadius:20,whiteSpace:"nowrap",
+                            display:"inline-block"}}>
+                            {row.flag||"Pending Quotes"}
+                          </span>
+                      }
+                    </td>
+                    {cols.map(c=><td key={c.k} style={{padding:"2px 2px"}}>
+                      {isAdmin
+                        ? c.type==="date"
+                          ? <input type="date" value={row[c.k]||""}
+                              onChange={e=>upd(i,c.k,e.target.value)}
+                              style={{width:"100%",border:"none",padding:"4px 6px",
+                                fontSize:12,background:"transparent",cursor:"pointer"}}/>
+                          : <input value={row[c.k]||""} onChange={e=>upd(i,c.k,e.target.value)}
+                              placeholder={c.l}
+                              style={{width:"100%",border:"none",padding:"4px 6px",
+                                fontSize:12,background:"transparent"}}/>
+                        : <span style={{padding:"5px 8px",display:"block",
+                            fontSize:12,color:"#0f172a"}}>{row[c.k]||""}</span>
+                      }
+                    </td>)}
+                    {isAdmin&&<td style={{textAlign:"center"}}>
+                      <button onClick={()=>del(i)} style={{background:"none",border:"none",
+                        color:RED,cursor:"pointer",fontSize:16,padding:"2px 4px"}}>×</button>
+                    </td>}
+                  </tr>
+                );
+              })
+          }</tbody>
+        </table>
+      </div>
+      {isAdmin&&<button onClick={add} style={{marginTop:6,background:"none",
+        border:"0.5px dashed #bfcde0",borderRadius:5,padding:"4px 0",fontSize:11,
+        color:"#94a3b8",cursor:"pointer",width:"100%"}}>+ Add row</button>}
+    </div>
+  );
+}
+
+// ── Bottom panel ──────────────────────────────────────────────────────────────
+function BottomPanel({title,children}){
+  const [open,setOpen]=useState(false);
+  return (
+    <div style={{background:WHITE,border:BD,borderRadius:10,overflow:"hidden",boxShadow:"0 1px 4px rgba(0,40,104,0.07)"}}>
+      <button onClick={()=>setOpen(!open)} style={{display:"flex",alignItems:"center",justifyContent:"space-between",
+        width:"100%",background:"none",border:"none",padding:"11px 16px",cursor:"pointer"}}>
+        <span style={{fontSize:15,fontWeight:600,color:NAVY}}>{title}</span>
+        <span style={{fontSize:11,color:"#94a3b8",fontWeight:400}}>{open?"▲ Hide":"▼ Show"}</span>
+      </button>
+      {open&&<div style={{borderTop:BD}}>{children}</div>}
+    </div>
+  );
+}
+
+// ── Login modal ───────────────────────────────────────────────────────────────
+function LoginModal({onClose,onSuccess}){
+  const [pw,setPw]=useState("");
+  const [err,setErr]=useState("");
+  const [loading,setLoading]=useState(false);
+  const submit=async()=>{
+    setLoading(true); setErr("");
+    const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw})});
+    const d=await r.json();
+    setLoading(false);
+    if(d.success) onSuccess();
+    else setErr("Incorrect password");
+  };
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-box" onClick={e=>e.stopPropagation()}>
+        <p style={{fontSize:16,fontWeight:600,color:NAVY,marginBottom:16}}>Admin Login</p>
+        <input type="password" value={pw} onChange={e=>setPw(e.target.value)} onKeyDown={e=>e.key==="Enter"&&submit()}
+          placeholder="Password" autoFocus
+          style={{width:"100%",border:BD,borderRadius:6,padding:"8px 10px",fontSize:13,marginBottom:8}}/>
+        {err&&<p style={{fontSize:12,color:RED,marginBottom:8}}>{err}</p>}
+        <div style={{display:"flex",gap:8,justifyContent:"flex-end",marginTop:4}}>
+          <Btn variant="ghost" onClick={onClose} style={{border:BD}}>Cancel</Btn>
+          <Btn onClick={submit} style={{opacity:loading?0.6:1}}>{loading?"...":"Login"}</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Change Password Modal ─────────────────────────────────────────────────────
+function ChangePasswordModal({onClose}){
+  const [current,setCurrent]=useState("");
+  const [newPw,setNewPw]=useState("");
+  const [confirm,setConfirm]=useState("");
+  const [err,setErr]=useState("");
+  const [success,setSuccess]=useState(false);
+  const [loading,setLoading]=useState(false);
+  const submit=async()=>{
+    setLoading(true);setErr("");
+    const r=await fetch('/api/change-password',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({current,new_password:newPw,confirm})});
+    const d=await r.json();
+    setLoading(false);
+    if(d.success) setSuccess(true);
+    else setErr(d.error);
+  };
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-box" onClick={e=>e.stopPropagation()}>
+        <p style={{fontSize:16,fontWeight:600,color:NAVY,marginBottom:16}}>Change Password</p>
+        {success
+          ? <div>
+              <p style={{fontSize:13,color:"#166534",background:"#dcfce7",padding:"10px",borderRadius:6,marginBottom:12}}>
+                Password changed successfully!
+              </p>
+              <Btn onClick={onClose} style={{width:"100%"}}>Close</Btn>
+            </div>
+          : <>
+              <input type="password" value={current} onChange={e=>setCurrent(e.target.value)}
+                placeholder="Current password" autoFocus
+                style={{width:"100%",border:BD,borderRadius:6,padding:"8px 10px",fontSize:13,marginBottom:8}}/>
+              <input type="password" value={newPw} onChange={e=>setNewPw(e.target.value)}
+                placeholder="New password (min 6 characters)"
+                style={{width:"100%",border:BD,borderRadius:6,padding:"8px 10px",fontSize:13,marginBottom:8}}/>
+              <input type="password" value={confirm} onChange={e=>setConfirm(e.target.value)}
+                onKeyDown={e=>e.key==="Enter"&&submit()}
+                placeholder="Confirm new password"
+                style={{width:"100%",border:BD,borderRadius:6,padding:"8px 10px",fontSize:13,marginBottom:8}}/>
+              {err&&<p style={{fontSize:12,color:RED,marginBottom:8}}>{err}</p>}
+              <div style={{display:"flex",gap:8,justifyContent:"flex-end",marginTop:4}}>
+                <Btn variant="ghost" onClick={onClose} style={{border:BD}}>Cancel</Btn>
+                <Btn onClick={submit} style={{opacity:loading?0.6:1}}>{loading?"...":"Change"}</Btn>
+              </div>
+            </>
+        }
+      </div>
+    </div>
+  );
+}
+
+// ── App ───────────────────────────────────────────────────────────────────────
+function App(){
+  const [isAdmin,setIsAdmin]=useState(window.IS_ADMIN);
+  const [data,setData]=useState(null);
+  const [loading,setLoading]=useState(true);
+  const [saveStatus,setSaveStatus]=useState("saved"); // saved | saving | error
+  const [showLogin,setShowLogin]=useState(false);
+  const [showChangePw,setShowChangePw]=useState(false);
+  const saveTimer=useRef(null);
+
+  useEffect(()=>{
+    fetch('/api/data').then(r=>r.json()).then(d=>{setData(d);setLoading(false);});
+  },[]);
+
+  const autoSave=useCallback((newData)=>{
+    setSaveStatus("saving");
+    clearTimeout(saveTimer.current);
+    saveTimer.current=setTimeout(async()=>{
+      try{
+        const r=await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(newData)});
+        const d=await r.json();
+        setSaveStatus(d.success?"saved":"error");
+      }catch(e){setSaveStatus("error");}
+    },600);
+  },[]);
+
+  const update=(key,value)=>{
+    const nd={...data,[key]:value};
+    setData(nd);
+    autoSave(nd);
+  };
+
+  const logout=async()=>{
+    await fetch('/api/logout',{method:'POST'});
+    setIsAdmin(false);
+  };
+
+  const fmtDate=d=>{try{return new Date(d+"T12:00:00").toLocaleDateString("en-US",{weekday:"long",year:"numeric",month:"long",day:"numeric"});}catch{return d;}};
+
+  const statusColor=saveStatus==="saved"?"#86efac":saveStatus==="saving"?"#fde68a":"#fca5a5";
+  const statusText=saveStatus==="saved"?"✓ Saved":saveStatus==="saving"?"Saving…":"⚠ Save error";
+
+  if(loading) return (
+    <div style={{display:"flex",alignItems:"center",justifyContent:"center",height:"100vh",color:NAVY,fontSize:15,fontWeight:500}}>
+      Loading Medicine Board…
+    </div>
+  );
+
+  return (
+    <div style={{minHeight:"100vh",background:"#f0f4f8"}}>
+      {showLogin&&<LoginModal onClose={()=>setShowLogin(false)} onSuccess={()=>{setIsAdmin(true);setShowLogin(false);}}/>}
+      {showChangePw&&<ChangePasswordModal onClose={()=>setShowChangePw(false)}/>}
+
+      {/* Header */}
+      <div style={{background:NAVY,padding:"13px 22px",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8,borderBottom:`3px solid ${RED}`}}>
+        <span style={{color:WHITE,fontSize:22,fontWeight:700,letterSpacing:"-0.5px"}}>Medicine Gemba Board</span>
+        <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+          <span style={{color:"#a8c0e8",fontSize:13}}>{fmtDate(data.board_date)}</span>
+          {isAdmin&&<input type="date" value={data.board_date} onChange={e=>update("board_date",e.target.value)}
+            style={{border:"none",background:"rgba(255,255,255,0.18)",color:WHITE,borderRadius:5,padding:"3px 8px",fontSize:12,cursor:"pointer",colorScheme:"dark"}}/>}
+          {isAdmin&&<span style={{fontSize:11,fontWeight:500,padding:"2px 10px",borderRadius:20,background:statusColor,color:"#1e293b"}}>{statusText}</span>}
+          {isAdmin&&<span onClick={()=>{navigator.clipboard?.writeText(window.SHARE_URL);alert('Link copied! Share: '+window.SHARE_URL);}} title="Click to copy team link" style={{background:"rgba(255,255,255,0.1)",color:"#a8c0e8",border:"1px solid rgba(255,255,255,0.2)",borderRadius:5,padding:"4px 12px",fontSize:11,cursor:"pointer",whiteSpace:"nowrap"}}>🔗 {window.SHARE_URL}</span>}
+          {isAdmin
+            ? <><button onClick={()=>setShowChangePw(true)} style={{background:"rgba(255,255,255,0.12)",color:WHITE,border:"1px solid rgba(255,255,255,0.3)",borderRadius:5,padding:"4px 12px",fontSize:12,cursor:"pointer",fontWeight:500}}>Change Password</button>
+            <button onClick={logout} style={{background:"rgba(191,10,48,0.25)",color:WHITE,border:"1px solid rgba(255,255,255,0.3)",borderRadius:5,padding:"4px 12px",fontSize:12,cursor:"pointer",fontWeight:500}}>Logout</button></>
+            : <button onClick={()=>setShowLogin(true)} style={{background:"rgba(255,255,255,0.15)",color:WHITE,border:"1px solid rgba(255,255,255,0.3)",borderRadius:5,padding:"4px 12px",fontSize:12,cursor:"pointer",fontWeight:500}}>Admin Login</button>
+          }
+        </div>
+      </div>
+
+      {!isAdmin&&(
+        <div style={{background:"#dbeafe",borderBottom:"1px solid #93c5fd",padding:"7px 22px",fontSize:12,color:"#1e40af",textAlign:"center"}}>
+          Viewing in read-only mode — contact your admin to make changes
+        </div>
+      )}
+
+      {/* Main grid */}
+      <div style={{padding:"16px 18px",display:"flex",flexDirection:"column",gap:12}}>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:12,alignItems:"start"}}>
+          <Equipment items={data.equipment} isAdmin={isAdmin} onChange={v=>update("equipment",v)}/>
+          <FehrTasks rows={data.fehr_tasks} isAdmin={isAdmin} onChange={v=>update("fehr_tasks",v)}/>
+          <HR hr={data.hr} isAdmin={isAdmin} onChange={v=>update("hr",v)}/>
+        </div>
+
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:12}}>
+          <BottomPanel title="Ongoing Projects">
+            <OngoingProjects ongoing={data.ongoing} isAdmin={isAdmin} onChange={v=>update("ongoing",v)}/>
+          </BottomPanel>
+          <BottomPanel title="Upcoming Projects">
+            <UpcomingProjects rows={data.upcoming} isAdmin={isAdmin} onChange={v=>update("upcoming",v)}/>
+          </BottomPanel>
+          <BottomPanel title="Kudos">
+            <Kudos rows={data.kudos} isAdmin={isAdmin} onChange={v=>update("kudos",v)}/>
+          </BottomPanel>
+        </div>
+        <Contracts rows={data.contracts||[]} isAdmin={isAdmin} onChange={v=>update("contracts",v)}/>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+{% endraw %}
+</body>
+</html>
